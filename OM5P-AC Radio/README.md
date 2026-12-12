@@ -157,13 +157,21 @@ radio is just a plain OpenWrt device; you're free to configure it by hand
   station laptop can connect and drive the robot directly over Wi-Fi when
   there's no field network available.
 - **LAN IP** — set from team number using FIRST's `10.TE.AM.x` convention
-  (see below), replicating Freesy Arena's subnet logic. This only sets the
-  radio's own IP (`10.TE.AM.1`) — it does **not** touch the roboRIO. The
-  roboRIO's static IP reservation (`10.TE.AM.2`) still needs to be configured
-  separately/manually — it isn't magically assigned automatically the way
-  the FRC firmware/tooling normally handles it for you.
+  (see below), replicating Freesy Arena's subnet logic. This sets the
+  radio's own IP (`10.TE.AM.1`); the roboRIO is handled by the DHCP entry
+  below.
 - **DHCP** — hands out gateway/DNS options pointing at `10.TE.AM.4`, with a
-  pool of `10.TE.AM.200`–`10.TE.AM.219` (`start=200`, `limit=20`).
+  pool of `10.TE.AM.200`–`10.TE.AM.219` (`start=200`, `limit=20`). The
+  roboRIO is pinned to `10.TE.AM.2` by a DHCP host entry matching the
+  hostname it sends (`roboRIO-TEAM-FRC`), so it needs no manual setup.
+- **DHCP isolation** — since everything is bridged, DHCP broadcasts would
+  otherwise reach both this radio and the field gateway (which usually
+  answers first). A bridge-level nftables filter
+  (`/etc/nftables.d/10-dhcp-isolate.nft`) drops UDP 67/68 in both directions
+  on the uplink port (named `uplink`), so ethernet and 2.4 GHz clients get
+  addresses only from this radio and field wifi clients only from the field
+  gateway. Verify on the radio with `nft list table bridge dhcp_isolate` and
+  `bridge link` (should show a port named `uplink`).
 - **Firewall** — the radio is a bridge, not a router: the stock `wan` zone
   and forwarding rules are removed, and the `lan` zone is set fully
   permissive (accept/accept/accept). All interfaces end up bridged onto one

@@ -292,6 +292,8 @@ uci set wireless.wifinet0.ssid='$UPLINK_SSID'
 uci set wireless.wifinet0.encryption='psk2'
 uci set wireless.wifinet0.key='$UPLINK_KEY'
 uci set wireless.wifinet0.wds='1'
+# Fixed port name so the DHCP isolation filter below can match the uplink.
+uci set wireless.wifinet0.ifname='uplink'
 
 # Firewall: this radio is a bridge, not a router - drop the stock wan zone/
 # forwarding and make the lan zone fully permissive
@@ -307,6 +309,25 @@ done
 uci set firewall.@zone[0].input='ACCEPT'
 uci set firewall.@zone[0].output='ACCEPT'
 uci set firewall.@zone[0].forward='ACCEPT'
+
+# DHCP isolation: br-lan bridges the robot side (eth0/eth1/2.4GHz AP) with the
+# field uplink, so DHCP broadcasts reach both this radio's dnsmasq and the field
+# gateway's, and the faster field server wins. Drop DHCP (UDP 67/68) in both
+# directions on the uplink port so robot-side clients only get this radio's pool
+# and field wifi clients only get the field gateway's. fw4 loads /etc/nftables.d.
+mkdir -p /etc/nftables.d
+cat > /etc/nftables.d/10-dhcp-isolate.nft << 'NFT'
+table bridge dhcp_isolate {
+    chain uplink_in {
+        type filter hook prerouting priority -200; policy accept;
+        iifname "uplink" udp dport { 67, 68 } drop
+    }
+    chain uplink_out {
+        type filter hook postrouting priority 0; policy accept;
+        oifname "uplink" udp dport { 67, 68 } drop
+    }
+}
+NFT
 
 # Commit everything
 uci commit

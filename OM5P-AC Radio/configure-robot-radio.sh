@@ -188,6 +188,7 @@ echo "  Current IP:    $CURRENT_IP"
 echo "  New IP:        $NEW_IP"
 echo "  Gateway:       $GATEWAY"
 echo "  DHCP pool:     10.${SECOND}.${THIRD}.200 - 10.${SECOND}.${THIRD}.219"
+echo "  roboRIO:       roboRIO-${TEAM}-FRC -> 10.${SECOND}.${THIRD}.2"
 echo "  Hostname:      $HOSTNAME"
 echo "  Timezone:      $TZNAME"
 echo "  AP SSID:       $AP_SSID"
@@ -246,6 +247,14 @@ uci add_list dhcp.lan.dhcp_option='6,$GATEWAY'
 # DHCP pool - FIRST convention is 10.TE.AM.200-219
 uci set dhcp.lan.start='200'
 uci set dhcp.lan.limit='20'
+
+# Pin the roboRIO to 10.TE.AM.2 by matching the hostname it sends in its DHCP
+# request (roboRIO-TEAM-FRC). No MAC is set, so dnsmasq matches on name only.
+# Replace any previous entry so re-running the script doesn't pile up hosts.
+uci -q delete dhcp.roborio 2>/dev/null || true
+uci set dhcp.roborio='host'
+uci set dhcp.roborio.name='roboRIO-$TEAM-FRC'
+uci set dhcp.roborio.ip='10.${SECOND}.${THIRD}.2'
 
 # Radios: 5GHz (radio0) is the field uplink, 2.4GHz (radio1) is the local AP
 # radio0 channel is 'auto' (not fixed) since it must scan for and follow

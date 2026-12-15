@@ -127,6 +127,9 @@ This has been tested on one radio. Open Mesh
 to signed firmware from around mid-2016, so another unit could refuse the
 image. The OM5P-AC v2 unlocker does not support the OM5P-AN.
 
+`ap51-flash` prints its progress in the script's window. Press Enter once it
+reports `flash complete`, and the script stops it.
+
 After the flash, the script asks you to move the cable to the port farthest
 from the barrel jack, because OpenWrt makes the flashing port WAN and blocks
 web access on it. It then checks that the OpenWrt web page loads, setting the

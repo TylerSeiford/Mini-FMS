@@ -18,7 +18,6 @@ $DefaultOpenWrtBin = "openwrt-25.12.5-ath79-generic-openmesh_om5p-an-squashfs-sy
 $DefaultAp51Bin = "ap51-flash-2025.0-i686-npcap.exe"
 $RadioIp = "192.168.1.1"
 $LaptopIp = "192.168.1.100"
-$FlashTimeoutSeconds = 300
 $BootAttempts = 60
 
 # --- Helper functions ---
@@ -141,79 +140,30 @@ Write-Success "Using adapter: $($Adapter.Name)"
 # --- Step 4: Flash ---
 Write-Step 4 5 "Flashing OpenWrt..."
 
-# Event handlers run in their own scope, so they report back through this
-# shared object rather than through script variables.
-$State = [hashtable]::Synchronized(@{ Detected = $false; Complete = $false })
+# ap51-flash writes straight to this console. Don't redirect its output to a
+# pipe: its messages don't show up that way.
+Write-Host ""
+Write-Host "      ap51-flash is about to start. Once it is running:" -ForegroundColor Yellow
+Write-Host "        1. Power cycle the radio (unplug and replug the barrel jack)." `
+    -ForegroundColor Yellow
+Write-Host "        2. Do NOT remove power again while it is flashing." `
+    -ForegroundColor Yellow
+Write-Host "        3. Wait for 'flash complete. Device ready to unplug.'" `
+    -ForegroundColor Yellow
+Write-Host "        4. Press Enter. Leave the radio powered." -ForegroundColor Yellow
+Write-Host ""
 
-$psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $Ap51Path
-$psi.Arguments = "`"$AdapterNpf`" `"$OpenWrtPath`""
-$psi.UseShellExecute = $false
-$psi.RedirectStandardOutput = $true
-$psi.RedirectStandardError = $true
-$psi.CreateNoWindow = $true
-
-$ap51 = New-Object System.Diagnostics.Process
-$ap51.StartInfo = $psi
-
-$outputAction = {
-    $line = $EventArgs.Data
-    if ($line) {
-        Write-Host "      $line"
-        if ($line -match "device type 'OM5P-AN' detected") {
-            $Event.MessageData.Detected = $true
-        }
-        if ($line -match "OM5P-AN: flash complete") {
-            $Event.MessageData.Complete = $true
-        }
-    }
-}
-
-$events = @(
-    Register-ObjectEvent -InputObject $ap51 -EventName OutputDataReceived `
-        -MessageData $State -Action $outputAction
-    Register-ObjectEvent -InputObject $ap51 -EventName ErrorDataReceived `
-        -MessageData $State -Action $outputAction
-)
-
+$ap51 = Start-Process -FilePath $Ap51Path -NoNewWindow -PassThru `
+    -ArgumentList "`"$AdapterNpf`"", "`"$OpenWrtPath`""
 try {
-    $ap51.Start() | Out-Null
-    $ap51.BeginOutputReadLine()
-    $ap51.BeginErrorReadLine()
-
-    Write-Host ""
-    Write-Host "      Power cycle the radio now (unplug and replug the barrel jack)." `
-        -ForegroundColor Yellow
-    Write-Host "      Do NOT remove power again until flashing is complete." `
-        -ForegroundColor Yellow
-    Write-Host ""
-
-    $elapsed = 0
-    while (-not $State.Complete -and -not $ap51.HasExited -and $elapsed -lt $FlashTimeoutSeconds) {
-        Start-Sleep -Seconds 1
-        $elapsed++
-    }
+    Read-Host | Out-Null
 } finally {
     # ap51-flash keeps listening after a flash; it never exits on its own.
     if (-not $ap51.HasExited) {
         $ap51.Kill()
         $ap51.WaitForExit(5000) | Out-Null
     }
-    foreach ($e in $events) {
-        Unregister-Event -SourceIdentifier $e.Name -ErrorAction SilentlyContinue
-        Remove-Job -Name $e.Name -Force -ErrorAction SilentlyContinue
-    }
 }
-
-if (-not $State.Complete) {
-    if ($State.Detected) {
-        Write-Err "The radio was detected, but the flash did not complete."
-    } else {
-        Write-Err "No OM5P-AN was detected. Check the port, adapter and power cycle."
-    }
-    exit 1
-}
-Write-Success "ap51-flash reports the flash is complete."
 
 # --- Step 5: Verify ---
 Write-Step 5 5 "Verifying..."

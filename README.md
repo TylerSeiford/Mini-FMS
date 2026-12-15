@@ -39,7 +39,7 @@ robots and all driver stations.
 ### Practice VLAN addressing
 
 Follows FIRST's `10.TE.AM.x` conventions (see
-[Robot Radio Config/README.md](Robot%20Radio%20Config/README.md#ip-addressing)):
+[OM5P Radio/README.md](OM5P%20Radio/README.md#ip-addressing)):
 
 - UX7 router address is `10.TE.AM.4`, matching the field gateway convention.
 - UX7 DHCP pool is `.20`–`.199`, the same range the field DHCP uses.
@@ -54,7 +54,7 @@ Follows FIRST's `10.TE.AM.x` conventions (see
   field Wi-Fi clients get leases only from the UX7 (`.20`–`.199`) and
   robot-side clients only from the radio (`.200`–`.219`). This needs no UX7
   configuration; see the
-  [radio README](Robot%20Radio%20Config/README.md#what-it-configures).
+  [radio README](OM5P%20Radio/README.md#what-it-configures).
 
 ### Wi-Fi networks
 

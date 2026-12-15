@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-# flash.ps1
+# flash-om5p-an.ps1
 # Flashes stock OpenWrt onto an OpenMesh OM5P-AN. No unlock step or TFTP
 # server is needed - ap51-flash talks to the bootloader directly.
 #

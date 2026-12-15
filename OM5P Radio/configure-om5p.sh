@@ -1,5 +1,5 @@
 #!/bin/bash
-# configure-robot-radio.sh
+# configure-om5p.sh
 # Run from your laptop - will SSH into a stock/factory-default OpenWrt radio and configure it
 # Supports the OpenMesh OM5P-AC v2 and OM5P-AN; the model is detected over SSH.
 #

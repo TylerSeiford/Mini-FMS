@@ -1,6 +1,7 @@
 #!/bin/bash
-# configure-robot-radio.sh
+# configure-om5p.sh
 # Run from your laptop - will SSH into a stock/factory-default OpenWrt radio and configure it
+# Supports the OpenMesh OM5P-AC v2 and OM5P-AN; the model is detected over SSH.
 #
 # Prerequisite: the radio must already have a root password set (via LuCI at
 # its default address on first boot) since stock OpenWrt blocks passwordless
@@ -8,11 +9,11 @@
 
 set -e
 
-echo "=== OM5P-AC Robot Radio Configurator ==="
+echo "=== OM5P Robot Radio Configurator ==="
 echo ""
 echo "IMPORTANT: On a stock/factory-default OpenWrt radio, connect your laptop"
 echo "to the LAN port (farthest from the barrel jack) - not the port used for"
-echo "unlock-and-flash.ps1."
+echo "flashing."
 echo ""
 
 # Try to auto-detect the radio's stock IP as the laptop's current default
@@ -170,12 +171,12 @@ while true; do
     echo "Key must be 8-63 characters."
 done
 
-# Get hostname - defaults to OM5P-AC_[AP SSID]
-DEFAULT_HOSTNAME="OM5P-AC_${AP_SSID}"
+# Get hostname. Left blank, it becomes <model>_[AP SSID] - the model isn't known
+# until we're connected to the radio.
+DEFAULT_HOSTNAME_LABEL="<model>_${AP_SSID}"
 while true; do
-    read -p "Hostname [${DEFAULT_HOSTNAME}]: " HOSTNAME
-    HOSTNAME=${HOSTNAME:-$DEFAULT_HOSTNAME}
-    if [[ $HOSTNAME =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    read -p "Hostname [${DEFAULT_HOSTNAME_LABEL}]: " RADIO_HOSTNAME
+    if [[ $RADIO_HOSTNAME =~ ^[a-zA-Z0-9_-]*$ ]]; then
         break
     fi
     echo "Invalid hostname, use only letters, numbers, hyphens and underscores."
@@ -189,7 +190,7 @@ echo "  New IP:        $NEW_IP"
 echo "  Gateway:       $GATEWAY"
 echo "  DHCP pool:     10.${SECOND}.${THIRD}.200 - 10.${SECOND}.${THIRD}.219"
 echo "  roboRIO:       roboRIO-${TEAM}-FRC -> 10.${SECOND}.${THIRD}.2"
-echo "  Hostname:      $HOSTNAME"
+echo "  Hostname:      ${RADIO_HOSTNAME:-$DEFAULT_HOSTNAME_LABEL}"
 echo "  Timezone:      $TZNAME"
 echo "  AP SSID:       $AP_SSID"
 echo "  AP Key:        $AP_KEY"
@@ -209,10 +210,37 @@ echo "Connecting to radio at $CURRENT_IP..."
 # SSH in and apply config. Radios get re-imaged/re-provisioned often and reuse
 # the same IPs, so their host key changes constantly - don't check or persist it.
 ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@$CURRENT_IP << EOF
-echo "Connected. Applying configuration..."
+echo "Connected."
 
-# Hostname
-uci set system.@system[0].hostname='$HOSTNAME'
+# Pick per-model settings before changing anything. The two models enumerate
+# their radios in opposite order.
+BOARD=\$(cat /tmp/sysinfo/board_name)
+case "\$BOARD" in
+    openmesh,om5p-ac-v2)
+        MODEL='OM5P-AC'
+        UPLINK_RADIO='radio0'
+        AP_RADIO='radio1'
+        UPLINK_HTMODE='VHT80'
+        ;;
+    openmesh,om5p-an)
+        MODEL='OM5P-AN'
+        UPLINK_RADIO='radio1'
+        AP_RADIO='radio0'
+        UPLINK_HTMODE='HT40'
+        ;;
+    *)
+        echo "Unsupported radio: \$BOARD. Nothing was changed."
+        exit 1
+        ;;
+esac
+echo "Detected \$MODEL. Applying configuration..."
+
+# Hostname - SSIDs may contain characters a hostname can't, so replace those
+RADIO_HOSTNAME='$RADIO_HOSTNAME'
+if [ -z "\$RADIO_HOSTNAME" ]; then
+    RADIO_HOSTNAME="\${MODEL}_\$(printf '%s' '$AP_SSID' | tr -c 'a-zA-Z0-9_-' '-')"
+fi
+uci set system.@system[0].hostname="\$RADIO_HOSTNAME"
 
 # Timezone
 uci set system.@system[0].zonename='$TZNAME'
@@ -224,10 +252,10 @@ uci set system.@system[0].timezone='$POSIX_TZ'
 uci -q delete network.lan.ipaddr 2>/dev/null || true
 uci add_list network.lan.ipaddr='$NEW_IP/24'
 
-# Bridge both physical ports into br-lan. Stock config only puts eth1 (LAN)
-# in the bridge and leaves eth0 (WAN) as a separate, now-unused interface
-# since the wan firewall zone is dropped below - add eth0 into br-lan too so
-# either port works identically for LAN/management or field uplink cabling.
+# Bridge both physical ports into br-lan. Stock config only puts the LAN port
+# in the bridge (eth1 on the AC, eth0 on the AN) and leaves the WAN port as a
+# separate, now-unused interface since the wan firewall zone is dropped below -
+# bridge both so either port works identically for LAN/management cabling.
 i=0
 while DNAME=\$(uci -q get network.@device[\$i].name); do
     if [ "\$DNAME" = "br-lan" ]; then
@@ -256,36 +284,36 @@ uci set dhcp.roborio='host'
 uci set dhcp.roborio.name='roboRIO-$TEAM-FRC'
 uci set dhcp.roborio.ip='10.${SECOND}.${THIRD}.2'
 
-# Radios: 5GHz (radio0) is the field uplink, 2.4GHz (radio1) is the local AP
-# radio0 channel is 'auto' (not fixed) since it must scan for and follow
+# Radios: 5GHz is the field uplink, 2.4GHz is the local AP
+# The uplink channel is 'auto' (not fixed) since it must scan for and follow
 # whatever channel the field AP it uplinks to is actually using.
-uci set wireless.radio0.channel='auto'
-uci set wireless.radio0.htmode='VHT80'
-uci set wireless.radio0.disabled='0'
-uci set wireless.radio1.channel='auto'
-uci set wireless.radio1.htmode='HT20'
-uci set wireless.radio1.disabled='0'
+uci set wireless.\$UPLINK_RADIO.channel='auto'
+uci set wireless.\$UPLINK_RADIO.htmode="\$UPLINK_HTMODE"
+uci set wireless.\$UPLINK_RADIO.disabled='0'
+uci set wireless.\$AP_RADIO.channel='auto'
+uci set wireless.\$AP_RADIO.htmode='HT20'
+uci set wireless.\$AP_RADIO.disabled='0'
 
 # Stock default AP on the 5GHz radio isn't needed - that radio is the uplink
-uci -q delete wireless.default_radio0
+uci -q delete wireless.default_\$UPLINK_RADIO
 
 # 2.4GHz local AP (repurpose stock default AP interface)
 # disabled='0' on the *interface* itself, not just the radio device - stock
 # config ships this interface disabled independent of the radio's own state.
-uci set wireless.default_radio1.disabled='0'
-uci set wireless.default_radio1.mode='ap'
-uci set wireless.default_radio1.network='lan'
-uci set wireless.default_radio1.ssid='$AP_SSID'
-uci set wireless.default_radio1.encryption='sae-mixed'
-uci set wireless.default_radio1.key='$AP_KEY'
-uci set wireless.default_radio1.wds='1'
+uci set wireless.default_\$AP_RADIO.disabled='0'
+uci set wireless.default_\$AP_RADIO.mode='ap'
+uci set wireless.default_\$AP_RADIO.network='lan'
+uci set wireless.default_\$AP_RADIO.ssid='$AP_SSID'
+uci set wireless.default_\$AP_RADIO.encryption='sae-mixed'
+uci set wireless.default_\$AP_RADIO.key='$AP_KEY'
+uci set wireless.default_\$AP_RADIO.wds='1'
 # OCV disabled - some SAE clients (e.g. newer Android/iOS) get rejected by
 # Operating Channel Validation enforcement under current wpad/hostapd.
-uci set wireless.default_radio1.ocv='0'
+uci set wireless.default_\$AP_RADIO.ocv='0'
 
 # 5GHz field uplink (STA) - create new interface
 uci set wireless.wifinet0='wifi-iface'
-uci set wireless.wifinet0.device='radio0'
+uci set wireless.wifinet0.device="\$UPLINK_RADIO"
 uci set wireless.wifinet0.mode='sta'
 uci set wireless.wifinet0.network='lan'
 uci set wireless.wifinet0.ssid='$UPLINK_SSID'

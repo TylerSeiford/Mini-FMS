@@ -39,7 +39,7 @@ robots and all driver stations.
 ### Practice VLAN addressing
 
 Follows FIRST's `10.TE.AM.x` conventions (see
-[OM5P-AC Radio/README.md](OM5P-AC%20Radio/README.md#ip-addressing)):
+[OM5P Radio/README.md](OM5P%20Radio/README.md#ip-addressing)):
 
 - UX7 router address is `10.TE.AM.4`, matching the field gateway convention.
 - UX7 DHCP pool is `.20`–`.199`, the same range the field DHCP uses.
@@ -54,20 +54,20 @@ Follows FIRST's `10.TE.AM.x` conventions (see
   field Wi-Fi clients get leases only from the UX7 (`.20`–`.199`) and
   robot-side clients only from the radio (`.200`–`.219`). This needs no UX7
   configuration; see the
-  [radio README](OM5P-AC%20Radio/README.md#what-it-configures).
+  [radio README](OM5P%20Radio/README.md#what-it-configures).
 
 ### Wi-Fi networks
 
 **`2846-Field`** (2.4 + 5 GHz, WPA2 with PPSKs): one SSID with a separate key
 per VLAN, covering the practice robot VLANs, the 7 competition-mode networks,
 XRP VLANs, driver stations, and other clients. The key decides the VLAN.
-OM5P-AC practice radios join it as 5 GHz WDS clients. Keys are not stored in
+OM5P practice radios join it as 5 GHz WDS clients. Keys are not stored in
 this repo.
 
 Required **Advanced WiFi settings** on `2846-Field`:
 
 - **Multicast to Unicast: off.** With it on, the AP converts ARP broadcasts
-  into unicast frames addressed to each client's own MAC. The OM5P-AC radio,
+  into unicast frames addressed to each client's own MAC. An OM5P radio,
   a 4-address WDS client bridging the robot's wired network, then drops ARP
   requests meant for the roboRIO behind it, so a DS on UX7 Wi-Fi can reach
   `.1` and `.4` but not `.2`.

@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-# unlock-and-flash.ps1
+# flash-om5p-ac.ps1
 # Unlocks FRC-firmware OM5P-AC v2 and flashes stock OpenWrt
 #
 # Place in same directory as:
@@ -591,7 +591,7 @@ if (-not $RadioUp) {
     Write-Host "    3. Open http://$RadioIpDefault in your browser" -ForegroundColor White
     Write-Host "    4. Default password is blank - set one immediately!" -ForegroundColor Yellow
     Write-Host "    5. Follow the base OpenWrt configuration guide" -ForegroundColor White
-    Write-Host "    6. Run configure-robot-radio.sh to set team-specific settings" `
+    Write-Host "    6. Run configure-om5p.sh to set team-specific settings" `
         -ForegroundColor White
     Write-Host ""
 }
